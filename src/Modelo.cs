@@ -139,9 +139,15 @@ namespace ImportarIPhone
             lock (candado)
             {
                 if (!registro.Add(m.Key)) return;
-                bool nuevo = !File.Exists(RutaRegistro);
-                File.AppendAllText(RutaRegistro, m.Key + "\r\n");
-                if (nuevo) File.SetAttributes(RutaRegistro, FileAttributes.Hidden);
+                // Si el registro no se puede escribir (carpeta de solo lectura, antivirus…), la foto igual quedó
+                // copiada y verificada: no lo contamos como fallo. La próxima vez se reconoce por nombre y tamaño.
+                try
+                {
+                    bool nuevo = !File.Exists(RutaRegistro);
+                    File.AppendAllText(RutaRegistro, m.Key + "\r\n");
+                    if (nuevo) File.SetAttributes(RutaRegistro, FileAttributes.Hidden);
+                }
+                catch { }
             }
         }
 

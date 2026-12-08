@@ -27,7 +27,8 @@ namespace ImportarIPhone
         Cuadricula grid;
         ListBox meses;
         Label lblTitulo, lblEstado, lblMostrar, lblSel, lblProgreso, lblDestino;
-        LinkLabel lnkTodo, lnkQuitar, lnkCambiar, lnkAbrirCarpeta, lnkIdioma;
+        LinkLabel lnkTodo, lnkQuitar, lnkCambiar, lnkAbrirCarpeta, lnkIdioma, lnkErrores;
+        List<string> errores = new List<string>();   // "IMG_1234.HEIC: motivo" de la última copia
         ComboBox cmbMostrar;
         CheckBox chkOcultar, chkLive;
         Button btnActualizar, btnCopiar;
@@ -110,6 +111,7 @@ namespace ImportarIPhone
             lnkAbrirCarpeta.Text = L.T("Abrir carpeta", "Open folder");
             chkLive.Text = L.T("Incluir el video corto de las Live Photos", "Include the short video of Live Photos");
             lnkAviso.Text = L.T("Cómo arreglarlo", "How to fix it");
+            TextoErrores();
             ActualizarDestino();
             ActualizarEstado();
             ActualizarSeleccion();
@@ -173,6 +175,8 @@ namespace ImportarIPhone
             lnkQuitar = Enlace("", (o, e) => QuitarSeleccion());
             barra = new ProgressBar { Maximum = 1000, Visible = false, Height = P(8) };
             lblProgreso = new Label { ForeColor = Cuadricula.ColorSecundario, AutoSize = false, AutoEllipsis = true, Visible = false };
+            lnkErrores = Enlace("", (o, e) => MostrarErrores());
+            lnkErrores.Visible = false;
             lblDestino = new Label { ForeColor = Cuadricula.ColorTexto, AutoSize = false, AutoEllipsis = true };
             lnkCambiar = Enlace("", (o, e) => CambiarDestino());
             lnkAbrirCarpeta = Enlace("", (o, e) => AbrirCarpeta());
@@ -185,7 +189,7 @@ namespace ImportarIPhone
             };
             btnCopiar.FlatAppearance.BorderSize = 0;
             btnCopiar.Click += (o, e) => Copiar();
-            pie.Controls.AddRange(new Control[] { lblSel, lnkTodo, lnkQuitar, barra, lblProgreso, lblDestino, lnkCambiar, lnkAbrirCarpeta, chkLive, btnCopiar });
+            pie.Controls.AddRange(new Control[] { lblSel, lnkTodo, lnkQuitar, barra, lnkErrores, lblProgreso, lblDestino, lnkCambiar, lnkAbrirCarpeta, chkLive, btnCopiar });
             pie.Resize += (o, e) => AcomodarPie();
         }
 
@@ -218,6 +222,7 @@ namespace ImportarIPhone
 
             int x1 = m + P(330), x2 = xd - P(30);
             barra.Location = new Point(x1, P(24));
+            lnkErrores.Location = new Point(x1 - P(1), P(18));
             barra.Width = Math.Max(P(60), x2 - x1);
             lblProgreso.Location = new Point(x1, P(40));
             lblProgreso.Size = new Size(Math.Max(P(60), x2 - x1), P(38));
@@ -707,6 +712,7 @@ namespace ImportarIPhone
             btnActualizar.Enabled = false; cmbMostrar.Enabled = false; chkOcultar.Enabled = false; chkLive.Enabled = false;
             lnkCambiar.Enabled = false;
             barra.Value = 0; barra.Visible = true; lblProgreso.Visible = true;
+            lnkErrores.Visible = false;
             lblProgreso.Text = L.T("Preparando…", "Getting ready…");
             ActualizarSeleccion();
             // Copias largas: que la PC no se suspenda a mitad de camino, y mostrar el avance en la barra de tareas
@@ -722,6 +728,7 @@ namespace ImportarIPhone
                 int bien = 0, fallos = 0;
                 bool desconectado = false;
                 string primerError = null;
+                var listaErrores = new List<string>();
                 var conFallo = new HashSet<MediaItem>();
                 for (int i = 0; i < trabajos.Count; i++)
                 {
@@ -755,6 +762,7 @@ namespace ImportarIPhone
                         fallos++;
                         conFallo.Add(dueno);
                         if (primerError == null) primerError = archivo.Name + ": " + error;
+                        listaErrores.Add(archivo.Name + ": " + error);
                         if (!Lector.TelefonoConectado()) { desconectado = true; break; }
                         if (detener) break;
                     }
@@ -772,7 +780,11 @@ namespace ImportarIPhone
                 }
                 bool detenido = detener;
                 var duracion = reloj.Elapsed;
-                EnUI(() => TerminarCopia(bien, conFallo.Count, desconectado, detenido, duracion, primerError));
+                EnUI(() =>
+                {
+                    errores = listaErrores;
+                    TerminarCopia(bien, conFallo.Count, desconectado, detenido, duracion, primerError);
+                });
             }) { IsBackground = true, Name = "Copia" };
             hilo.SetApartmentState(ApartmentState.STA);
             hilo.Start();
@@ -804,7 +816,7 @@ namespace ImportarIPhone
         {
             copiando = false; detener = false;
             Sistema.EvitarSuspension(false);
-            barraTareas.Estado(ProgresoBarraTareas.Nada);
+            if (barraTareas != null) barraTareas.Estado(ProgresoBarraTareas.Nada);
             // Si el usuario está en otra ventana, avisarle que terminó
             if (Form.ActiveForm != this) Sistema.Parpadear(Handle);
             biblioteca.LimpiarTemporal();
@@ -822,11 +834,30 @@ namespace ImportarIPhone
                 msg = L.T("Se desconectó el iPhone. ", "The iPhone was disconnected. ") + msg +
                       L.T(" Vuelve a conectarlo y toca «Volver a leer».", " Reconnect it and click “Reload”.");
             lblProgreso.Text = msg;
+            lnkErrores.Visible = errores.Count > 1;
+            TextoErrores();
             AplicarFiltro();
             ActualizarEstado();
             ActualizarSeleccion();
             meses.Invalidate();
             if (AlTerminarCopia != null) AlTerminarCopia(this, msg);
+        }
+
+        void TextoErrores()
+        {
+            lnkErrores.Text = L.T("Ver los ", "See the ") + Formato.Numero(errores.Count) + L.T(" archivos que fallaron", " files that failed");
+        }
+
+        // Lista de lo que no se pudo copiar en la última copia
+        void MostrarErrores()
+        {
+            const int max = 40;
+            string texto = string.Join("\n", errores.Take(max));
+            if (errores.Count > max)
+                texto += "\n… " + L.T("y ", "and ") + Formato.Numero(errores.Count - max) + L.T(" más", " more");
+            texto += "\n\n" + L.T("Siguen seleccionadas: desbloquea el iPhone y toca «Copiar» para reintentar.",
+                                  "They're still selected: unlock the iPhone and click “Copy” to retry.");
+            MessageBox.Show(this, texto, L.T("No se pudieron copiar", "Couldn't be copied"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
