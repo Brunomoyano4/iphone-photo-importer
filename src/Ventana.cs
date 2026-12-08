@@ -42,6 +42,7 @@ namespace ImportarIPhone
         bool leyendo { get { return fase == "buscando" || fase == "conectar" || fase == "desbloquear" || fase == "leyendo"; } }
         int carpetasLeidas, carpetasTotal, archivosVistos;
         volatile bool copiando, detener;
+        ProgresoBarraTareas barraTareas;
         bool sincronizando;
         bool iPhoneBloqueado;
         readonly Dictionary<int, Bitmap> cache = new Dictionary<int, Bitmap>();
@@ -708,6 +709,11 @@ namespace ImportarIPhone
             barra.Value = 0; barra.Visible = true; lblProgreso.Visible = true;
             lblProgreso.Text = L.T("Preparando…", "Getting ready…");
             ActualizarSeleccion();
+            // Copias largas: que la PC no se suspenda a mitad de camino, y mostrar el avance en la barra de tareas
+            Sistema.EvitarSuspension(true);
+            if (barraTareas == null) barraTareas = new ProgresoBarraTareas(Handle);
+            barraTareas.Estado(ProgresoBarraTareas.Normal);
+            barraTareas.Valor(0, 1);
 
             var hilo = new Thread(() =>
             {
@@ -731,6 +737,7 @@ namespace ImportarIPhone
                         // Lo más común: el iPhone se bloqueó y ya no deja leer. Esperamos a que lo desbloqueen.
                         EnUI(() =>
                         {
+                            barraTareas.Estado(ProgresoBarraTareas.Pausa);
                             lblProgreso.Text = L.T("El iPhone no deja leer las fotos: desbloquéalo para seguir copiando…",
                                                    "The iPhone won't let the photos be read: unlock it to keep copying…") + "\n" + archivo.Name;
                         });
@@ -780,6 +787,8 @@ namespace ImportarIPhone
         void MostrarProgreso(int n, int total, long hechos, long bytesTotal, TimeSpan transcurrido, string nombre)
         {
             barra.Value = (int)Math.Min(1000, hechos * 1000 / Math.Max(1, bytesTotal));
+            barraTareas.Estado(ProgresoBarraTareas.Normal);
+            barraTareas.Valor(hechos, bytesTotal);
             string resto = "";
             if (transcurrido.TotalSeconds > 3 && hechos > 0)
             {
@@ -794,6 +803,10 @@ namespace ImportarIPhone
         void TerminarCopia(int bien, int fallos, bool desconectado, bool detenido, TimeSpan duracion, string primerError)
         {
             copiando = false; detener = false;
+            Sistema.EvitarSuspension(false);
+            barraTareas.Estado(ProgresoBarraTareas.Nada);
+            // Si el usuario está en otra ventana, avisarle que terminó
+            if (Form.ActiveForm != this) Sistema.Parpadear(Handle);
             biblioteca.LimpiarTemporal();
             grid.Bloqueada = false;
             btnActualizar.Enabled = !leyendo; cmbMostrar.Enabled = true; chkOcultar.Enabled = true; chkLive.Enabled = true;
