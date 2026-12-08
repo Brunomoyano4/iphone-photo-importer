@@ -20,7 +20,8 @@ Getting photos off an iPhone on Windows is a pain: File Explorer doesn't show ev
 - **Only copies what's new**: it remembers what you already imported and marks it "✓ On PC".
 - **Organized by month**: `Pictures\iPhone\2026-11\IMG_1234.HEIC`, keeping the date each photo was taken.
 - **Live Photos shown once**, with their short video copied alongside (optional).
-- **Safe**: every file is checked to arrive complete, nothing on your iPhone is ever deleted or changed, and nothing leaves your PC.
+- **Safe**: every file is checked to arrive complete, nothing on your iPhone is deleted or changed unless you ask for it, and nothing leaves your PC.
+- **Free up space (optional)**: "Delete from the iPhone what's already on this PC…" deletes from the iPhone only the files that are in the destination folder with the same name and size (checked again right before each one). A Live Photo is only deleted if its short video is on the PC too. It always asks first; if you use iCloud Photos, they're also deleted from iCloud and your other devices.
 - **Handles a locked iPhone**: the copy pauses and resumes when you unlock it. If a file fails while the iPhone is unlocked, it moves on and shows you the list of failed files at the end (they stay selected so you can retry).
 - **Made for long copies**: the PC doesn't go to sleep while copying, progress shows on the taskbar, and the button flashes when it's done.
 - **Warns you when the iPhone hides its newest photos** and explains how to fix it.

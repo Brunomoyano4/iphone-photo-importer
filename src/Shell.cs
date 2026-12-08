@@ -261,5 +261,28 @@ namespace ImportarIPhone
                 Marshal.ReleaseComObject(dest);
             }
         }
+
+        // Borra un archivo (del iPhone). Es síncrono y sin ventanas de confirmación: la confirmación la pide la app antes.
+        public static void Delete(IShellItem item)
+        {
+            var op = (IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(CLSID_FileOperation));
+            try
+            {
+                // FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI
+                op.SetOperationFlags(0x0004 | 0x0010 | 0x0400);
+                op.DeleteItem(item, IntPtr.Zero);
+                op.PerformOperations();
+                bool aborted; op.GetAnyOperationsAborted(out aborted);
+                if (aborted) throw new Exception(L.T("el borrado se canceló", "the deletion was cancelled"));
+            }
+            finally { Marshal.ReleaseComObject(op); }
+        }
+
+        // ¿Sigue existiendo el archivo con esta ruta? (ruta de SIGDN_DESKTOPABSOLUTEPARSING)
+        public static bool Exists(string parsingName)
+        {
+            try { var it = FromParsingName(parsingName); Marshal.ReleaseComObject(it); return true; }
+            catch { return false; }
+        }
     }
 }

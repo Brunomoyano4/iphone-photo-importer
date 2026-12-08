@@ -20,7 +20,8 @@ Sacar las fotos de un iPhone en Windows es un dolor de cabeza: el Explorador no 
 - **Solo copia lo nuevo**: recuerda lo que ya pasaste y lo marca con "✓ En la PC".
 - **Ordenado por mes**: `Imágenes\iPhone\2026-11\IMG_1234.HEIC`, con la fecha en que se tomó cada foto.
 - **Las Live Photos se ven una sola vez**, y su video corto se copia junto a la foto (opcional).
-- **Segura**: comprueba que cada archivo llegue completo, nunca borra ni cambia nada en tu iPhone y nada sale de tu PC.
+- **Segura**: comprueba que cada archivo llegue completo, no borra ni cambia nada en tu iPhone salvo que se lo pidas y nada sale de tu PC.
+- **Liberar espacio (opcional)**: "Borrar del iPhone lo que ya está en la PC…" borra del iPhone solo los archivos que están en la carpeta de destino con el mismo nombre y tamaño (se vuelve a revisar justo antes de cada uno). Una Live Photo se borra solo si su video corto también está en la PC. Siempre pregunta antes; si usas Fotos de iCloud, también se borran de iCloud y de tus otros dispositivos.
 - **Si el iPhone se bloquea**, la copia se pausa y sigue sola cuando lo desbloqueas. Si un archivo falla con el iPhone desbloqueado, sigue con el resto y al final te muestra la lista de los que fallaron (quedan seleccionados para reintentar).
 - **Pensada para copias largas**: la PC no se suspende mientras copia, el avance se ve en la barra de tareas y el botón parpadea al terminar.
 - **Te avisa cuando el iPhone esconde sus fotos más nuevas** y te explica cómo arreglarlo.

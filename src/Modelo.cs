@@ -202,6 +202,29 @@ namespace ImportarIPhone
             return null;
         }
 
+        // Borra un archivo del iPhone, solo si en la PC está el archivo con el mismo nombre y tamaño
+        // (no alcanza con que figure en el registro: puede haberse movido o borrado de la PC).
+        // Devuelve null si salió bien, o el motivo si no se borró.
+        public string BorrarDelTelefono(MediaItem m)
+        {
+            if (RutaEnPC(m) == null) return L.T("no está en la PC: no se borró", "it's not on this PC: not deleted");
+            IShellItem item = Shell.FromIdList(m.Idl);
+            string ruta = null;
+            try
+            {
+                try { ruta = Shell.Name(item, Shell.SIGDN_DESKTOPABSOLUTEPARSING); } catch { }
+                Shell.Delete(item);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                // Al borrar una Live Photo el iPhone puede borrar también su video: si ya no está, cuenta como borrado
+                if (ruta != null && !Shell.Exists(ruta)) return null;
+                return ex.Message;
+            }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+
         // Borra la carpeta temporal oculta al terminar de copiar
         public void LimpiarTemporal()
         {

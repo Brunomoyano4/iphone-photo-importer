@@ -27,8 +27,9 @@ namespace ImportarIPhone
         Cuadricula grid;
         ListBox meses;
         Label lblTitulo, lblEstado, lblMostrar, lblSel, lblProgreso, lblDestino;
-        LinkLabel lnkTodo, lnkQuitar, lnkCambiar, lnkAbrirCarpeta, lnkIdioma, lnkErrores;
-        List<string> errores = new List<string>();   // "IMG_1234.HEIC: motivo" de la última copia
+        LinkLabel lnkTodo, lnkQuitar, lnkCambiar, lnkAbrirCarpeta, lnkIdioma, lnkErrores, lnkBorrar;
+        List<string> errores = new List<string>();   // "IMG_1234.HEIC: motivo" de la última copia o borrado
+        bool erroresDeBorrado;
         ComboBox cmbMostrar;
         CheckBox chkOcultar, chkLive;
         Button btnActualizar, btnCopiar;
@@ -120,6 +121,7 @@ namespace ImportarIPhone
             btnActualizar.Text = L.T("Volver a leer", "Reload");
             lnkTodo.Text = L.T("Seleccionar todo lo nuevo", "Select all new");
             lnkQuitar.Text = L.T("Quitar selección", "Clear selection");
+            lnkBorrar.Text = L.T("Borrar del iPhone lo que ya está en la PC…", "Delete from the iPhone what's already on this PC…");
             ayuda.SetToolTip(btnActualizar, "F5");
             ayuda.SetToolTip(lnkTodo, "Ctrl+A");
             ayuda.SetToolTip(lnkQuitar, "Esc");
@@ -189,6 +191,9 @@ namespace ImportarIPhone
             lblSel = new Label { Font = new Font("Segoe UI Semibold", 11.5f), ForeColor = Cuadricula.ColorTexto, AutoSize = true };
             lnkTodo = Enlace("", (o, e) => SeleccionarTodoLoNuevo());
             lnkQuitar = Enlace("", (o, e) => QuitarSeleccion());
+            lnkBorrar = Enlace("", (o, e) => PedirBorrar());
+            lnkBorrar.LinkColor = lnkBorrar.ActiveLinkColor = Color.FromArgb(190, 40, 30);
+            lnkBorrar.Visible = false;
             barra = new ProgressBar { Maximum = 1000, Visible = false, Height = P(8) };
             lblProgreso = new Label { ForeColor = Cuadricula.ColorSecundario, AutoSize = false, AutoEllipsis = true, Visible = false };
             lnkErrores = Enlace("", (o, e) => MostrarErrores());
@@ -205,7 +210,7 @@ namespace ImportarIPhone
             };
             btnCopiar.FlatAppearance.BorderSize = 0;
             btnCopiar.Click += (o, e) => Copiar();
-            pie.Controls.AddRange(new Control[] { lblSel, lnkTodo, lnkQuitar, barra, lnkErrores, lblProgreso, lblDestino, lnkCambiar, lnkAbrirCarpeta, chkLive, btnCopiar });
+            pie.Controls.AddRange(new Control[] { lblSel, lnkTodo, lnkQuitar, lnkBorrar, barra, lnkErrores, lblProgreso, lblDestino, lnkCambiar, lnkAbrirCarpeta, chkLive, btnCopiar });
             pie.Resize += (o, e) => AcomodarPie();
         }
 
@@ -232,9 +237,10 @@ namespace ImportarIPhone
             lnkAbrirCarpeta.Location = new Point(lnkCambiar.Right + P(14), P(34));
             chkLive.Location = new Point(xd, P(56));
 
-            lblSel.Location = new Point(m, P(14));
-            lnkTodo.Location = new Point(m, P(48));
-            lnkQuitar.Location = new Point(lnkTodo.Right + P(16), P(48));
+            lblSel.Location = new Point(m, P(12));
+            lnkTodo.Location = new Point(m, P(40));
+            lnkQuitar.Location = new Point(lnkTodo.Right + P(16), P(40));
+            lnkBorrar.Location = new Point(m, P(60));
 
             int x1 = m + P(330), x2 = xd - P(30);
             barra.Location = new Point(x1, P(24));
@@ -372,6 +378,7 @@ namespace ImportarIPhone
                 if (gen != generacion) return;
                 fase = "listo"; btnActualizar.Enabled = !copiando;
                 ActualizarEstado();
+                ActualizarSeleccion();
                 RevisarAviso();
             });
             lector = l;
@@ -583,6 +590,7 @@ namespace ImportarIPhone
                                    "  ·  " + Formato.Tamano(Bytes(sel));
             lnkQuitar.Visible = n > 0 && !copiando;
             lnkTodo.Visible = !copiando && grid.Secciones.Any(x => x.View.Any(m => !m.Imported && !m.Selected));
+            lnkBorrar.Visible = !copiando && fase == "listo" && grid.Secciones.Any(x => x.Items.Any(m => m.Imported));
             lnkIdioma.Enabled = !copiando;
             if (copiando)
             {
@@ -808,7 +816,7 @@ namespace ImportarIPhone
                 var duracion = reloj.Elapsed;
                 EnUI(() =>
                 {
-                    errores = listaErrores;
+                    errores = listaErrores; erroresDeBorrado = false;
                     TerminarCopia(bien, conFallo.Count, desconectado, detenido, duracion, primerError);
                 });
             }) { IsBackground = true, Name = "Copia" };
@@ -881,6 +889,12 @@ namespace ImportarIPhone
             string texto = string.Join("\n", errores.Take(max));
             if (errores.Count > max)
                 texto += "\n… " + L.T("y ", "and ") + Formato.Numero(errores.Count - max) + L.T(" más", " more");
+            if (erroresDeBorrado)
+            {
+                texto += "\n\n" + L.T("Siguen en el iPhone. Desbloquéalo y vuelve a intentar.", "They're still on the iPhone. Unlock it and try again.");
+                MessageBox.Show(this, texto, L.T("No se pudieron borrar", "Couldn't be deleted"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             texto += "\n\n" + L.T("Siguen seleccionadas: desbloquea el iPhone y toca «Copiar» para reintentar.",
                                   "They're still selected: unlock the iPhone and click “Copy” to retry.");
             MessageBox.Show(this, texto, L.T("No se pudieron copiar", "Couldn't be copied"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -899,6 +913,137 @@ namespace ImportarIPhone
             if (lector != null) lector.Cancelar = true;
             detener = true;
             base.OnFormClosing(e);
+        }
+
+        // ------------------------------------------------------------ borrar del iPhone lo que ya está en la PC
+        //
+        // Solo se borra lo que está en la carpeta de destino con el mismo nombre y tamaño (se vuelve a revisar
+        // justo antes de borrar cada archivo). Una Live Photo se borra solo si su video corto también está en la PC.
+
+        // Lo que se puede borrar: (archivos a borrar, Live Photos que se saltean porque su video no está en la PC)
+        List<MediaItem> ParaBorrar(out int sinVideo)
+        {
+            var lista = new List<MediaItem>();
+            sinVideo = 0;
+            foreach (var m in grid.Secciones.SelectMany(x => x.Items))
+            {
+                if (!m.Imported || biblioteca.RutaEnPC(m) == null) continue;
+                if (m.Companion != null && biblioteca.RutaEnPC(m.Companion) == null) { sinVideo++; continue; }
+                lista.Add(m);
+            }
+            return lista;
+        }
+
+        void PedirBorrar()
+        {
+            if (copiando || fase != "listo") return;
+            if (Demo.Activo)
+            {
+                MessageBox.Show(this, L.T("Modo demo: las fotos son de ejemplo y no se borra nada.", "Demo mode: these are sample photos and nothing is deleted."), Text);
+                return;
+            }
+            int sinVideo;
+            var lista = ParaBorrar(out sinVideo);
+            string extra = sinVideo == 0 ? "" : "\n\n" + Formato.Numero(sinVideo) +
+                L.T(" Live Photos no se van a borrar porque su video corto no está en la PC (para incluirlas, cópialas con «Incluir el video corto de las Live Photos» marcado).",
+                    " Live Photos won't be deleted because their short video isn't on this PC (to include them, copy them with “Include the short video of Live Photos” checked).");
+            if (lista.Count == 0)
+            {
+                MessageBox.Show(this, L.T("No hay nada para borrar: ninguna foto o video del iPhone está en ", "Nothing to delete: none of the iPhone's photos or videos are in ") +
+                                biblioteca.Destino + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra, Text,
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            long bytes = lista.Sum(m => m.Size + (m.Companion != null ? m.Companion.Size : 0));
+            string texto = L.T("Se van a borrar del iPhone ", "This will delete from the iPhone ") + Formato.Numero(lista.Count) +
+                           L.T(" fotos y videos (", " photos and videos (") + Formato.Tamano(bytes) + L.T(") que ya están en ", ") that are already in ") +
+                           biblioteca.Destino + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra + "\n\n" +
+                           L.T("⚠  Si usas Fotos de iCloud, también se borran de iCloud y de tus otros dispositivos.\n\n" +
+                               "Desde la PC no se puede deshacer. Antes, revisa que las fotos se abran bien en la PC.\n\n¿Borrar del iPhone?",
+                               "⚠  If you use iCloud Photos, they're also deleted from iCloud and your other devices.\n\n" +
+                               "This can't be undone from the PC. First check that the photos open correctly on the PC.\n\nDelete from the iPhone?");
+            if (MessageBox.Show(this, texto, L.T("Borrar del iPhone", "Delete from the iPhone"), MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            Borrar(lista);
+        }
+
+        void Borrar(List<MediaItem> lista)
+        {
+            copiando = true; detener = false;
+            grid.Bloqueada = true; grid.Invalidate();
+            btnActualizar.Enabled = false; cmbMostrar.Enabled = false; chkOcultar.Enabled = false; chkLive.Enabled = false;
+            lnkCambiar.Enabled = false;
+            barra.Value = 0; barra.Visible = true; lblProgreso.Visible = true;
+            lnkErrores.Visible = false;
+            ActualizarSeleccion();
+            Sistema.EvitarSuspension(true);
+
+            var hilo = new Thread(() =>
+            {
+                var reloj = Stopwatch.StartNew();
+                var borrados = new List<MediaItem>();
+                var listaErrores = new List<string>();
+                bool desconectado = false;
+                for (int i = 0; i < lista.Count; i++)
+                {
+                    if (detener) break;
+                    var m = lista[i];
+                    int n = i + 1;
+                    EnUI(() =>
+                    {
+                        barra.Value = (int)((long)(n - 1) * 1000 / lista.Count);
+                        lblProgreso.Text = L.T("Borrando del iPhone ", "Deleting from the iPhone ") + Formato.Numero(n) + L.T(" de ", " of ") +
+                                           Formato.Numero(lista.Count) + "\n" + m.Name;
+                    });
+                    string error = BorrarUno(m);
+                    if (error == null && m.Companion != null) error = BorrarUno(m.Companion);
+                    if (error == null) borrados.Add(m);
+                    else
+                    {
+                        listaErrores.Add(m.Name + ": " + error);
+                        if (!Lector.TelefonoConectado()) { desconectado = true; break; }
+                    }
+                }
+                bool detenido = detener;
+                var duracion = reloj.Elapsed;
+                EnUI(() => { errores = listaErrores; erroresDeBorrado = true; TerminarBorrado(borrados, desconectado, detenido, duracion); });
+            }) { IsBackground = true, Name = "Borrado" };
+            hilo.SetApartmentState(ApartmentState.STA);
+            hilo.Start();
+        }
+
+        string BorrarUno(MediaItem m)
+        {
+            try { return biblioteca.BorrarDelTelefono(m); }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        void TerminarBorrado(List<MediaItem> borrados, bool desconectado, bool detenido, TimeSpan duracion)
+        {
+            copiando = false; detener = false;
+            Sistema.EvitarSuspension(false);
+            if (Form.ActiveForm != this) Sistema.Parpadear(Handle);
+            // Lo borrado deja de mostrarse
+            var fuera = new HashSet<MediaItem>(borrados);
+            foreach (var sec in grid.Secciones) sec.Items.RemoveAll(fuera.Contains);
+            grid.Bloqueada = false;
+            btnActualizar.Enabled = !leyendo; cmbMostrar.Enabled = true; chkOcultar.Enabled = true; chkLive.Enabled = true;
+            lnkCambiar.Enabled = true;
+            barra.Visible = false;
+            string msg = (detenido ? L.T("Detenido. ", "Stopped. ") : L.T("Listo: ", "Done: ")) + Formato.Numero(borrados.Count) +
+                         L.T(" borradas del iPhone en ", " deleted from the iPhone in ") + Formato.Duracion(duracion) + ".";
+            if (errores.Count > 0)
+                msg += "  " + Formato.Numero(errores.Count) + L.T(" no se pudieron borrar. Motivo: ", " couldn't be deleted. Reason: ") + errores[0];
+            if (desconectado)
+                msg = L.T("Se desconectó el iPhone. ", "The iPhone was disconnected. ") + msg;
+            lblProgreso.Text = msg;
+            lnkErrores.Visible = errores.Count > 1;
+            TextoErrores();
+            AplicarFiltro();
+            ActualizarEstado();
+            ActualizarSeleccion();
+            meses.Invalidate();
+            if (AlTerminarCopia != null) AlTerminarCopia(this, msg);
         }
 
         // ------------------------------------------------------------ ver en grande (doble clic)
