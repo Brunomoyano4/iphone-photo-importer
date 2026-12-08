@@ -16,12 +16,13 @@ Getting photos off an iPhone on Windows is a pain: File Explorer doesn't show ev
 ## Features
 
 - **See everything**: every photo and video as a thumbnail, grouped by month (newest first), with a month list to jump around.
-- **Pick what you want**: click, Shift+click for a range, or "Select new" for a whole month. Double-click to view it full size first.
+- **Pick what you want**: click, Shift+click for a range, or "Select new" for a whole month. Double-click to view it full size first. Shortcuts: **Ctrl+A** selects all new, **Esc** clears the selection and **F5** reloads the iPhone.
 - **Only copies what's new**: it remembers what you already imported and marks it "✓ On PC".
 - **Organized by month**: `Pictures\iPhone\2026-11\IMG_1234.HEIC`, keeping the date each photo was taken.
 - **Live Photos shown once**, with their short video copied alongside (optional).
 - **Safe**: every file is checked to arrive complete, nothing on your iPhone is ever deleted or changed, and nothing leaves your PC.
-- **Handles a locked iPhone**: the copy pauses and resumes when you unlock it.
+- **Handles a locked iPhone**: the copy pauses and resumes when you unlock it. If a file fails while the iPhone is unlocked, it moves on and shows you the list of failed files at the end (they stay selected so you can retry).
+- **Made for long copies**: the PC doesn't go to sleep while copying, progress shows on the taskbar, and the button flashes when it's done.
 - **Warns you when the iPhone hides its newest photos** and explains how to fix it.
 - **English and Spanish.**
 - **Tiny**: one ~100 KB file, no installer, no internet, no Apple account.

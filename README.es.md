@@ -16,12 +16,13 @@ Sacar las fotos de un iPhone en Windows es un dolor de cabeza: el Explorador no 
 ## Qué hace
 
 - **Ves todo**: cada foto y video como miniatura, agrupado por mes (lo más nuevo primero), con la lista de meses al costado para saltar rápido.
-- **Eliges lo que quieres**: clic, Shift+clic para un rango, o "Seleccionar los nuevos" para un mes entero. Doble clic para verla en grande antes de decidir.
+- **Eliges lo que quieres**: clic, Shift+clic para un rango, o "Seleccionar los nuevos" para un mes entero. Doble clic para verla en grande antes de decidir. Atajos: **Ctrl+A** selecciona todo lo nuevo, **Esc** quita la selección y **F5** vuelve a leer el iPhone.
 - **Solo copia lo nuevo**: recuerda lo que ya pasaste y lo marca con "✓ En la PC".
 - **Ordenado por mes**: `Imágenes\iPhone\2026-11\IMG_1234.HEIC`, con la fecha en que se tomó cada foto.
 - **Las Live Photos se ven una sola vez**, y su video corto se copia junto a la foto (opcional).
 - **Segura**: comprueba que cada archivo llegue completo, nunca borra ni cambia nada en tu iPhone y nada sale de tu PC.
-- **Si el iPhone se bloquea**, la copia se pausa y sigue sola cuando lo desbloqueas.
+- **Si el iPhone se bloquea**, la copia se pausa y sigue sola cuando lo desbloqueas. Si un archivo falla con el iPhone desbloqueado, sigue con el resto y al final te muestra la lista de los que fallaron (quedan seleccionados para reintentar).
+- **Pensada para copias largas**: la PC no se suspende mientras copia, el avance se ve en la barra de tareas y el botón parpadea al terminar.
 - **Te avisa cuando el iPhone esconde sus fotos más nuevas** y te explica cómo arreglarlo.
 - **En español e inglés.**
 - **Liviana**: un solo archivo de ~100 KB, sin instalador, sin internet, sin cuenta de Apple.
