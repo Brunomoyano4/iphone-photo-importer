@@ -30,10 +30,23 @@ namespace ImportarIPhone
                                   System.Globalization.DateTimeStyles.AdjustToUniversal, out hoy))
                 Ventana.HoyDePrueba = hoy;
             Demo.Activo = args.Contains("--demo");
+
+            // Una sola copia abierta a la vez: dos copiando juntas se pisarían la carpeta temporal y el registro
+            bool primera = true;
+            System.Threading.Mutex unica = Demo.Activo ? null : new System.Threading.Mutex(true, @"Local\ImportarIPhone-una-sola", out primera);
+            if (!primera)
+            {
+                MessageBox.Show(L.T("La app ya está abierta. Búscala en la barra de tareas.",
+                                    "The app is already open. Look for it on the taskbar."),
+                                Ventana.NombreApp, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             var v = new Ventana(Arg(args, "--destino"));
             string captura = Arg(args, "--captura");
             if (captura != null) Pruebas.Configurar(v, captura, args.Contains("--autoprueba"));
             Application.Run(v);
+            GC.KeepAlive(unica);
         }
 
         static string Arg(string[] args, string nombre)
