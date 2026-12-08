@@ -30,7 +30,7 @@ Sacar las fotos de un iPhone en Windows es un dolor de cabeza: el Explorador no 
 
 ## Descarga
 
-1. Entra a [**Releases**](https://github.com/androskent-cell/iphone-photo-importer/releases/latest) y descarga `iPhonePhotoImporter.exe`.
+1. Entra a [**Releases**](https://github.com/Brunomoyano4/iphone-photo-importer/releases/latest) y descarga `iPhonePhotoImporter.exe`.
 2. Ábrelo. Puede que Windows SmartScreen muestre un aviso porque la app no está firmada digitalmente: toca **Más información → Ejecutar de todas formas**. (O [compílala tú mismo](#compilarla-tú-mismo).)
 
 Necesita Windows 10 u 11 (usa .NET Framework 4.8, que ya viene con Windows).

@@ -30,7 +30,7 @@ Getting photos off an iPhone on Windows is a pain: File Explorer doesn't show ev
 
 ## Download
 
-1. Go to [**Releases**](https://github.com/androskent-cell/iphone-photo-importer/releases/latest) and download `iPhonePhotoImporter.exe`.
+1. Go to [**Releases**](https://github.com/Brunomoyano4/iphone-photo-importer/releases/latest) and download `iPhonePhotoImporter.exe`.
 2. Run it. Windows SmartScreen may warn you because the app isn't code-signed: click **More info → Run anyway**. (Or [build it yourself](#build-from-source).)
 
 Requires Windows 10 or 11 (it uses .NET Framework 4.8, which is already part of Windows).
