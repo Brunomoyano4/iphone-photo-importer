@@ -769,10 +769,16 @@ namespace ImportarIPhone
                                                    "The iPhone won't let the photos be read: unlock it to keep copying…") + "\n" + archivo.Name;
                         });
                         var limite = DateTime.UtcNow.AddMinutes(3);
+                        int fallosDesbloqueado = 0;
                         while (error != null && !detener && DateTime.UtcNow < limite)
                         {
                             Thread.Sleep(3000);
                             if (!Lector.TelefonoConectado()) break;
+                            // Si el iPhone está desbloqueado y aun así este archivo falla varias veces seguidas, el problema
+                            // es del archivo (por ejemplo, una foto que solo está en iCloud): seguimos con el siguiente en
+                            // vez de esperar 3 minutos por cada uno. Queda seleccionado para reintentar.
+                            if (Lector.TelefonoDesbloqueado()) { if (++fallosDesbloqueado > 3) break; }
+                            else fallosDesbloqueado = 0;
                             error = CopiarUno(archivo);
                         }
                     }

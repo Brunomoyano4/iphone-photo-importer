@@ -63,6 +63,24 @@ namespace ImportarIPhone
             catch { return false; }
         }
 
+        // Bloqueado, el iPhone sigue apareciendo pero su almacenamiento se ve vacío (lo mismo que se usa en Leer)
+        public static bool TelefonoDesbloqueado()
+        {
+            try
+            {
+                string n;
+                var tel = BuscarTelefono(out n);
+                if (tel == null) return false;
+                try
+                {
+                    var raiz = Shell.Children(tel).FirstOrDefault(Shell.IsFolder);
+                    return raiz != null && Shell.Children(raiz).Count > 0;
+                }
+                finally { Marshal.ReleaseComObject(tel); }
+            }
+            catch { return false; }
+        }
+
         public void Leer()
         {
             try
