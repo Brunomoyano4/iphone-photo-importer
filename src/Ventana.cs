@@ -44,6 +44,7 @@ namespace ImportarIPhone
         int carpetasLeidas, carpetasTotal, archivosVistos;
         volatile bool copiando, detener;
         ProgresoBarraTareas barraTareas;
+        readonly ToolTip ayuda = new ToolTip();
         bool sincronizando;
         bool iPhoneBloqueado;
         readonly Dictionary<int, Bitmap> cache = new Dictionary<int, Bitmap>();
@@ -90,6 +91,18 @@ namespace ImportarIPhone
 
         int P(float v) { return (int)Math.Round(v * s); }
 
+        // Atajos de teclado: Ctrl+A selecciona todo lo nuevo, Esc quita la selección, F5 vuelve a leer
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (!copiando)
+            {
+                if (keyData == (Keys.Control | Keys.A)) { SeleccionarTodoLoNuevo(); return true; }
+                if (keyData == Keys.Escape && Seleccionadas().Count > 0) { QuitarSeleccion(); return true; }
+                if (keyData == Keys.F5 && btnActualizar.Enabled) { IniciarLectura(); return true; }
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         // ------------------------------------------------------------ idioma
 
         // Pone todos los textos en el idioma actual (al abrir y al cambiar de idioma)
@@ -107,6 +120,9 @@ namespace ImportarIPhone
             btnActualizar.Text = L.T("Volver a leer", "Reload");
             lnkTodo.Text = L.T("Seleccionar todo lo nuevo", "Select all new");
             lnkQuitar.Text = L.T("Quitar selección", "Clear selection");
+            ayuda.SetToolTip(btnActualizar, "F5");
+            ayuda.SetToolTip(lnkTodo, "Ctrl+A");
+            ayuda.SetToolTip(lnkQuitar, "Esc");
             lnkCambiar.Text = L.T("Cambiar carpeta", "Change folder");
             lnkAbrirCarpeta.Text = L.T("Abrir carpeta", "Open folder");
             chkLive.Text = L.T("Incluir el video corto de las Live Photos", "Include the short video of Live Photos");
@@ -413,8 +429,12 @@ namespace ImportarIPhone
                     {
                         int nuevos = todos.Count(m => !m.Imported);
                         long bytes = todos.Sum(m => m.Size + (m.Companion != null ? m.Companion.Size : 0));
-                        estado = telefono + "  ·  " + Formato.Numero(todos.Count) + L.T(" fotos y videos (", " photos and videos (") +
-                                 Formato.Tamano(bytes) + ")  ·  " +
+                        // Fotos y videos por separado: ayuda a notar si el iPhone está compartiendo menos de lo esperado
+                        int videos = todos.Count(m => m.IsVideo), fotos = todos.Count - videos;
+                        estado = telefono + "  ·  " +
+                                 Formato.Numero(fotos) + (fotos == 1 ? L.T(" foto", " photo") : L.T(" fotos", " photos")) + L.T(" y ", " and ") +
+                                 Formato.Numero(videos) + (videos == 1 ? " video" : " videos") +
+                                 " (" + Formato.Tamano(bytes) + ")  ·  " +
                                  (nuevos > 0 ? Formato.Numero(nuevos) + L.T(" todavía no están en la PC", " not on this PC yet")
                                              : L.T("todo está en la PC", "everything is on this PC"));
                     }
