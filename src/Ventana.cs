@@ -39,6 +39,10 @@ namespace ImportarIPhone
         Lector lector;
         int generacion;
         string telefono = "iPhone";
+        Telefono tel;   // el teléfono conectado (null hasta que se conecta, y en modo demo)
+        bool esAndroid { get { return tel != null && !tel.EsApple; } }
+        // "iPhone" o "teléfono"/"phone", para los textos ("del iPhone" / "del teléfono")
+        string Tel { get { return esAndroid ? L.T("teléfono", "phone") : "iPhone"; } }
         // buscando | conectar | desbloquear | leyendo | error | listo
         string fase = "buscando";
         bool leyendo { get { return fase == "buscando" || fase == "conectar" || fase == "desbloquear" || fase == "leyendo"; } }
@@ -110,7 +114,7 @@ namespace ImportarIPhone
         void AplicarTextos()
         {
             Text = NombreApp;
-            lblTitulo.Text = L.T("Fotos del iPhone", "iPhone Photos");
+            lblTitulo.Text = L.T("Fotos del " + Tel, esAndroid ? "Phone Photos" : "iPhone Photos");
             lnkIdioma.Text = L.En ? "Español" : "English";
             lblMostrar.Text = L.T("Mostrar:", "Show:");
             int modo = Math.Max(0, cmbMostrar.SelectedIndex);
@@ -121,13 +125,14 @@ namespace ImportarIPhone
             btnActualizar.Text = L.T("Volver a leer", "Reload");
             lnkTodo.Text = L.T("Seleccionar todo lo nuevo", "Select all new");
             lnkQuitar.Text = L.T("Quitar selección", "Clear selection");
-            lnkBorrar.Text = L.T("Borrar del iPhone lo que ya está en la PC…", "Delete from the iPhone what's already on this PC…");
+            lnkBorrar.Text = L.T("Borrar del " + Tel + " lo que ya está en la PC…", "Delete from the " + Tel + " what's already on this PC…");
             ayuda.SetToolTip(btnActualizar, "F5");
             ayuda.SetToolTip(lnkTodo, "Ctrl+A");
             ayuda.SetToolTip(lnkQuitar, "Esc");
             lnkCambiar.Text = L.T("Cambiar carpeta", "Change folder");
             lnkAbrirCarpeta.Text = L.T("Abrir carpeta", "Open folder");
             chkLive.Text = L.T("Incluir el video corto de las Live Photos", "Include the short video of Live Photos");
+            chkLive.Visible = !esAndroid;   // las Live Photos son del iPhone
             lnkAviso.Text = L.T("Cómo arreglarlo", "How to fix it");
             TextoErrores();
             ActualizarDestino();
@@ -341,6 +346,8 @@ namespace ImportarIPhone
             cache.Clear(); ordenCache.Clear();
             miniaturas.Reiniciar();
             fase = "buscando"; carpetasLeidas = carpetasTotal = archivosVistos = 0;
+            // Hasta saber qué teléfono es, no se usa la carpeta de ninguno
+            if (!Demo.Activo) { tel = null; biblioteca.Abrir(biblioteca.Destino); ActualizarDestino(); }
             aviso.Visible = false;
             grid.AutoScrollPosition = Point.Empty;
             grid.Reacomodar();
@@ -359,7 +366,13 @@ namespace ImportarIPhone
 
             var l = new Lector();
             l.Estado = codigo => EnUI(() => { if (gen == generacion) { fase = codigo; ActualizarEstado(); } });
-            l.Conectado = nombre => EnUI(() => { if (gen == generacion) { telefono = nombre; fase = "leyendo"; ActualizarEstado(); } });
+            l.Conectado = conectado => EnUI(() =>
+            {
+                if (gen != generacion) return;
+                telefono = conectado.Nombre; tel = conectado; fase = "leyendo";
+                PrepararTelefono();
+                ActualizarEstado();
+            });
             l.Progreso = (leidas, total, encontrados) => EnUI(() =>
             {
                 if (gen != generacion) return;
@@ -409,29 +422,36 @@ namespace ImportarIPhone
             switch (fase)
             {
                 case "conectar":
-                    estado = vacio = L.T("Conecta tu iPhone con el cable USB…", "Connect your iPhone with a USB cable…");
+                    estado = vacio = L.T("Conecta tu iPhone o Android con el cable USB…", "Connect your iPhone or Android phone with a USB cable…");
+                    vacio += "\n\n" + L.T("En Android, desbloquéalo y elige «Transferencia de archivos» en la notificación USB.",
+                                          "On Android, unlock it and choose “File transfer” in the USB notification.");
+                    break;
+                case "desbloquear-android":
+                    estado = vacio = L.T("Desbloquea el teléfono y, en la notificación USB, elige «Transferencia de archivos».",
+                                         "Unlock the phone and, in the USB notification, choose “File transfer”.");
                     break;
                 case "desbloquear":
                     estado = vacio = L.T("Desbloquea tu iPhone y, si te lo pregunta, toca «Confiar».",
                                          "Unlock your iPhone and, if it asks, tap “Trust”.");
                     break;
                 case "error":
-                    estado = vacio = L.T("Se perdió la conexión con el iPhone. Revisa el cable, desbloquéalo y toca «Volver a leer».",
-                                         "Lost the connection to the iPhone. Check the cable, unlock it and click “Reload”.");
+                    estado = vacio = L.T("Se perdió la conexión con el " + Tel + ". Revisa el cable, desbloquéalo y toca «Volver a leer».",
+                                         "Lost the connection to the " + Tel + ". Check the cable, unlock it and click “Reload”.");
                     break;
                 case "leyendo":
                     vacio = L.T("Leyendo ", "Reading ") + telefono + "…\n\n" +
                             L.T("La primera vez después de conectarlo puede tardar unos minutos.",
                                 "The first time after plugging it in, this can take a few minutes.");
-                    estado = carpetasTotal == 0 ? L.T("Leyendo ", "Reading ") + telefono + "…"
+                    estado = carpetasTotal == 0 ? L.T("Leyendo ", "Reading ") + telefono + "…" +
+                                                  (archivosVistos > 0 ? "  " + Formato.Numero(archivosVistos) + L.T(" archivos encontrados", " files found") : "")
                            : L.T("Leyendo ", "Reading ") + telefono + "…  " + carpetasLeidas + L.T(" de ", " of ") + carpetasTotal +
                              L.T(" carpetas  ·  ", " folders  ·  ") + Formato.Numero(archivosVistos) +
                              L.T(" archivos encontrados. Ya puedes ir eligiendo.", " files found. You can start choosing.");
                     break;
                 case "listo":
                     if (todos.Count == 0)
-                        estado = vacio = L.T("El iPhone no muestra fotos ni videos. Desbloquéalo y toca «Volver a leer».",
-                                             "The iPhone isn't showing any photos or videos. Unlock it and click “Reload”.");
+                        estado = vacio = L.T("El " + Tel + " no muestra fotos ni videos. Desbloquéalo y toca «Volver a leer».",
+                                             "The " + Tel + " isn't showing any photos or videos. Unlock it and click “Reload”.");
                     else
                     {
                         int nuevos = todos.Count(m => !m.Imported);
@@ -447,12 +467,12 @@ namespace ImportarIPhone
                     }
                     break;
                 default:
-                    estado = vacio = L.T("Buscando el iPhone…", "Looking for the iPhone…");
+                    estado = vacio = L.T("Buscando el teléfono…", "Looking for the phone…");
                     break;
             }
             if (iPhoneBloqueado)
-                estado = L.T("⚠  Tu iPhone está bloqueado: desbloquéalo para ver las fotos y poder copiarlas.",
-                             "⚠  Your iPhone is locked: unlock it to see your photos and copy them.");
+                estado = L.T("⚠  Tu " + Tel + " está bloqueado: desbloquéalo para ver las fotos y poder copiarlas.",
+                             "⚠  Your " + Tel + " is locked: unlock it to see your photos and copy them.");
             lblEstado.ForeColor = iPhoneBloqueado ? Color.FromArgb(196, 110, 0) : Cuadricula.ColorSecundario;
             lblEstado.Text = estado;
             if (grid.TextoVacio != vacio) { grid.TextoVacio = vacio; grid.Invalidate(); }
@@ -501,6 +521,7 @@ namespace ImportarIPhone
 
         void RevisarAviso()
         {
+            if (esAndroid) { aviso.Visible = false; return; }   // es un problema del iPhone
             var fechas = grid.Secciones.SelectMany(x => x.Items).Where(m => m.DateUtc.HasValue).Select(m => m.DateUtc.Value).ToList();
             if (fechas.Count == 0) { aviso.Visible = false; return; }
             masReciente = fechas.Max();
@@ -657,7 +678,7 @@ namespace ImportarIPhone
 
         void ActualizarDestino()
         {
-            lblDestino.Text = L.T("Guardar en:  ", "Save to:  ") + biblioteca.Destino;
+            lblDestino.Text = L.T("Guardar en:  ", "Save to:  ") + (biblioteca.Carpeta ?? biblioteca.Destino);
         }
 
         void CambiarDestino()
@@ -665,14 +686,15 @@ namespace ImportarIPhone
             if (copiando) return;
             using (var dlg = new FolderBrowserDialog())
             {
-                dlg.Description = L.T("Elige la carpeta donde se guardarán las fotos y videos del iPhone",
-                                      "Choose the folder where your iPhone photos and videos will be saved");
+                dlg.Description = L.T("Elige la carpeta donde se guardarán las fotos y videos del " + Tel,
+                                      "Choose the folder where your " + Tel + " photos and videos will be saved");
                 dlg.ShowNewFolderButton = true;
                 if (Directory.Exists(biblioteca.Destino)) dlg.SelectedPath = biblioteca.Destino;
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 biblioteca.Abrir(dlg.SelectedPath);
                 if (!destinoTemporal) Config.GuardarDestino(dlg.SelectedPath);
             }
+            PrepararTelefono();
             foreach (var m in grid.Secciones.SelectMany(x => x.Items)) m.Imported = biblioteca.YaImportado(m);
             ActualizarDestino();
             AplicarFiltro();
@@ -681,12 +703,55 @@ namespace ImportarIPhone
             meses.Invalidate();
         }
 
+        // Elige la subcarpeta del teléfono conectado. La primera vez pide el nombre y ofrece pasarle
+        // lo que se importó antes de que la app separara por teléfono.
+        void PrepararTelefono()
+        {
+            if (tel == null || Demo.Activo) return;
+            string raiz = biblioteca.Destino;
+            string sub = Dispositivos.Carpeta(raiz, tel.Id);
+            if (sub == null)
+            {
+                sub = Dispositivos.PedirNombre(this, raiz, tel, s);
+                try { Dispositivos.Guardar(raiz, tel.Id, sub); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, L.T("No se puede guardar en ", "Can't save to ") + raiz + ":\n\n" + ex.Message, Text,
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                int archivos;
+                var viejas = Dispositivos.CarpetasViejas(raiz, out archivos);
+                if (viejas.Count > 0 && archivos > 0 &&
+                    MessageBox.Show(this, L.T("En ", "In ") + raiz + L.T(" hay fotos y videos (", " there are photos and videos (") + Formato.Numero(archivos) +
+                                    L.T(archivos == 1 ? " archivo" : " archivos", archivos == 1 ? " file" : " files") +
+                                    L.T(") que pasaste antes, cuando la app todavía no separaba por teléfono.\n\n¿Son de este teléfono (",
+                                        ") you copied before, when the app didn't separate them by phone yet.\n\nAre they from this phone (") +
+                                    tel.Nombre + L.T(")?\n\nSí: se mueven a la carpeta «", ")?\n\nYes: they're moved to the “") + sub +
+                                    L.T("», así no se vuelven a copiar.\nNo: quedan donde están.", "” folder, so they aren't copied again.\nNo: they stay where they are."),
+                                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    try { Dispositivos.MoverViejas(raiz, sub, viejas); }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, L.T("No se pudieron mover todas: ", "Not everything could be moved: ") + ex.Message + "\n\n" +
+                                        L.T("Puedes moverlas a mano a ", "You can move them by hand to ") + Path.Combine(raiz, sub),
+                                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+            }
+            biblioteca.UsarTelefono(sub);
+            foreach (var m in grid.Secciones.SelectMany(x => x.Items)) m.Imported = biblioteca.YaImportado(m);
+            AplicarTextos();
+            AplicarFiltro();
+        }
+
         void AbrirCarpeta()
         {
             try
             {
-                Directory.CreateDirectory(biblioteca.Destino);
-                Process.Start("explorer.exe", "\"" + biblioteca.Destino + "\"");
+                string carpeta = biblioteca.Carpeta ?? biblioteca.Destino;
+                Directory.CreateDirectory(carpeta);
+                Process.Start("explorer.exe", "\"" + carpeta + "\"");
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); }
         }
@@ -703,6 +768,7 @@ namespace ImportarIPhone
                 MessageBox.Show(this, L.T("Modo demo: las fotos son de ejemplo y no se copia nada.", "Demo mode: these are sample photos and nothing is copied."), Text);
                 return;
             }
+            if (biblioteca.Carpeta == null) return;   // todavía no se sabe qué teléfono es
             string destino = biblioteca.Destino;
             try { Directory.CreateDirectory(destino); }
             catch (Exception ex)
@@ -773,8 +839,8 @@ namespace ImportarIPhone
                         EnUI(() =>
                         {
                             barraTareas.Estado(ProgresoBarraTareas.Pausa);
-                            lblProgreso.Text = L.T("El iPhone no deja leer las fotos: desbloquéalo para seguir copiando…",
-                                                   "The iPhone won't let the photos be read: unlock it to keep copying…") + "\n" + archivo.Name;
+                            lblProgreso.Text = L.T("El " + Tel + " no deja leer las fotos: desbloquéalo para seguir copiando…",
+                                                   "The " + Tel + " won't let the photos be read: unlock it to keep copying…") + "\n" + archivo.Name;
                         });
                         var limite = DateTime.UtcNow.AddMinutes(3);
                         int fallosDesbloqueado = 0;
@@ -862,10 +928,10 @@ namespace ImportarIPhone
                          (bien == 1 ? L.T(" copiada", " copied") : L.T(" copiadas", " copied")) + L.T(" en ", " in ") + Formato.Duracion(duracion) + ".";
             if (fallos > 0)
                 msg += "  " + Formato.Numero(fallos) +
-                       L.T(" no se pudieron copiar (siguen seleccionadas para reintentar). Revisa que el iPhone esté desbloqueado.\nMotivo: ",
-                           " couldn't be copied (they're still selected so you can retry). Make sure the iPhone is unlocked.\nReason: ") + primerError;
+                       L.T(" no se pudieron copiar (siguen seleccionadas para reintentar). Revisa que el " + Tel + " esté desbloqueado.\nMotivo: ",
+                           " couldn't be copied (they're still selected so you can retry). Make sure the " + Tel + " is unlocked.\nReason: ") + primerError;
             if (desconectado)
-                msg = L.T("Se desconectó el iPhone. ", "The iPhone was disconnected. ") + msg +
+                msg = L.T("Se desconectó el " + Tel + ". ", "The " + Tel + " was disconnected. ") + msg +
                       L.T(" Vuelve a conectarlo y toca «Volver a leer».", " Reconnect it and click “Reload”.");
             lblProgreso.Text = msg;
             lnkErrores.Visible = errores.Count > 1;
@@ -891,12 +957,12 @@ namespace ImportarIPhone
                 texto += "\n… " + L.T("y ", "and ") + Formato.Numero(errores.Count - max) + L.T(" más", " more");
             if (erroresDeBorrado)
             {
-                texto += "\n\n" + L.T("Siguen en el iPhone. Desbloquéalo y vuelve a intentar.", "They're still on the iPhone. Unlock it and try again.");
+                texto += "\n\n" + L.T("Siguen en el " + Tel + ". Desbloquéalo y vuelve a intentar.", "They're still on the " + Tel + ". Unlock it and try again.");
                 MessageBox.Show(this, texto, L.T("No se pudieron borrar", "Couldn't be deleted"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            texto += "\n\n" + L.T("Siguen seleccionadas: desbloquea el iPhone y toca «Copiar» para reintentar.",
-                                  "They're still selected: unlock the iPhone and click “Copy” to retry.");
+            texto += "\n\n" + L.T("Siguen seleccionadas: desbloquea el " + Tel + " y toca «Copiar» para reintentar.",
+                                  "They're still selected: unlock the " + Tel + " and click “Copy” to retry.");
             MessageBox.Show(this, texto, L.T("No se pudieron copiar", "Couldn't be copied"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -949,20 +1015,20 @@ namespace ImportarIPhone
                     " Live Photos won't be deleted because their short video isn't on this PC (to include them, copy them with “Include the short video of Live Photos” checked).");
             if (lista.Count == 0)
             {
-                MessageBox.Show(this, L.T("No hay nada para borrar: ninguna foto o video del iPhone está en ", "Nothing to delete: none of the iPhone's photos or videos are in ") +
-                                biblioteca.Destino + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra, Text,
+                MessageBox.Show(this, L.T("No hay nada para borrar: ninguna foto o video del " + Tel + " está en ", "Nothing to delete: none of the " + Tel + "'s photos or videos are in ") +
+                                biblioteca.Carpeta + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra, Text,
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             long bytes = lista.Sum(m => m.Size + (m.Companion != null ? m.Companion.Size : 0));
-            string texto = L.T("Se van a borrar del iPhone ", "This will delete from the iPhone ") + Formato.Numero(lista.Count) +
+            string texto = L.T("Se van a borrar del " + Tel + " ", "This will delete from the " + Tel + " ") + Formato.Numero(lista.Count) +
                            L.T(" fotos y videos (", " photos and videos (") + Formato.Tamano(bytes) + L.T(") que ya están en ", ") that are already in ") +
-                           biblioteca.Destino + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra + "\n\n" +
+                           biblioteca.Carpeta + L.T(" con el mismo nombre y tamaño.", " with the same name and size.") + extra + "\n\n" +
                            L.T("⚠  Si usas Fotos de iCloud, también se borran de iCloud y de tus otros dispositivos.\n\n" +
-                               "Desde la PC no se puede deshacer. Antes, revisa que las fotos se abran bien en la PC.\n\n¿Borrar del iPhone?",
+                               "Desde la PC no se puede deshacer. Antes, revisa que las fotos se abran bien en la PC.\n\n¿Borrar del " + Tel + "?",
                                "⚠  If you use iCloud Photos, they're also deleted from iCloud and your other devices.\n\n" +
-                               "This can't be undone from the PC. First check that the photos open correctly on the PC.\n\nDelete from the iPhone?");
-            if (MessageBox.Show(this, texto, L.T("Borrar del iPhone", "Delete from the iPhone"), MessageBoxButtons.YesNo,
+                               "This can't be undone from the PC. First check that the photos open correctly on the PC.\n\nDelete from the " + Tel + "?");
+            if (MessageBox.Show(this, texto, L.T("Borrar del " + Tel, "Delete from the " + Tel), MessageBoxButtons.YesNo,
                                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             Borrar(lista);
         }
@@ -992,7 +1058,7 @@ namespace ImportarIPhone
                     EnUI(() =>
                     {
                         barra.Value = (int)((long)(n - 1) * 1000 / lista.Count);
-                        lblProgreso.Text = L.T("Borrando del iPhone ", "Deleting from the iPhone ") + Formato.Numero(n) + L.T(" de ", " of ") +
+                        lblProgreso.Text = L.T("Borrando del " + Tel + " ", "Deleting from the " + Tel + " ") + Formato.Numero(n) + L.T(" de ", " of ") +
                                            Formato.Numero(lista.Count) + "\n" + m.Name;
                     });
                     string error = BorrarUno(m);
@@ -1031,11 +1097,11 @@ namespace ImportarIPhone
             lnkCambiar.Enabled = true;
             barra.Visible = false;
             string msg = (detenido ? L.T("Detenido. ", "Stopped. ") : L.T("Listo: ", "Done: ")) + Formato.Numero(borrados.Count) +
-                         L.T(" borradas del iPhone en ", " deleted from the iPhone in ") + Formato.Duracion(duracion) + ".";
+                         L.T(" borradas del " + Tel + " en ", " deleted from the " + Tel + " in ") + Formato.Duracion(duracion) + ".";
             if (errores.Count > 0)
                 msg += "  " + Formato.Numero(errores.Count) + L.T(" no se pudieron borrar. Motivo: ", " couldn't be deleted. Reason: ") + errores[0];
             if (desconectado)
-                msg = L.T("Se desconectó el iPhone. ", "The iPhone was disconnected. ") + msg;
+                msg = L.T("Se desconectó el " + Tel + ". ", "The " + Tel + " was disconnected. ") + msg;
             lblProgreso.Text = msg;
             lnkErrores.Visible = errores.Count > 1;
             TextoErrores();
@@ -1080,8 +1146,8 @@ namespace ImportarIPhone
                 catch (Exception ex)
                 {
                     EnUI(() => lblEstado.Text = L.T("No se pudo abrir ", "Couldn't open ") + m.Name +
-                                                L.T(" (¿el iPhone está bloqueado? desbloquéalo y vuelve a intentar): ",
-                                                    " (is the iPhone locked? unlock it and try again): ") + ex.Message);
+                                                L.T(" (¿el " + Tel + " está bloqueado? desbloquéalo y vuelve a intentar): ",
+                                                    " (is the " + Tel + " locked? unlock it and try again): ") + ex.Message);
                 }
             }) { IsBackground = true };
             hilo.SetApartmentState(ApartmentState.STA);

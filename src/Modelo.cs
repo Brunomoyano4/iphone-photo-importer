@@ -63,12 +63,33 @@ namespace ImportarIPhone
             return local.ToString(L.T("d 'de' MMMM 'de' yyyy", "MMMM d, yyyy"), L.Cultura);
         }
 
+        public const string SinFecha = "Sin fecha";
+
         // "202508_a" -> "2025-08"
         public static string MesDeCarpeta(string carpeta)
         {
             var m = Regex.Match(carpeta ?? "", @"^(\d{4})(\d{2})_");
             if (m.Success) return m.Groups[1].Value + "-" + m.Groups[2].Value;
-            return string.IsNullOrEmpty(carpeta) ? "Sin fecha" : carpeta;
+            return string.IsNullOrEmpty(carpeta) ? SinFecha : carpeta;
+        }
+
+        // Fecha (hora local) escrita en el nombre, como la ponen las cámaras de Android:
+        // IMG_20250804_101500.jpg, PXL_20250804_101500123.jpg, 20250804_101500.mp4, Screenshot_2025-08-04-10-15-00.png
+        static readonly Regex FechaEnNombre = new Regex(@"(?<!\d)((?:19|20)\d{2})-?(\d{2})-?(\d{2})(?:[-_ ]?(\d{2})-?(\d{2})-?(\d{2}))?(?!\d)");
+
+        public static DateTime? FechaDeNombre(string nombre)
+        {
+            var m = FechaEnNombre.Match(nombre ?? "");
+            if (!m.Success) return null;
+            int a = int.Parse(m.Groups[1].Value), me = int.Parse(m.Groups[2].Value), d = int.Parse(m.Groups[3].Value);
+            if (a > DateTime.Now.Year + 1 || me < 1 || me > 12 || d < 1 || d > DateTime.DaysInMonth(a, me)) return null;
+            int h = 0, mi = 0, s = 0;
+            if (m.Groups[4].Success)
+            {
+                h = int.Parse(m.Groups[4].Value); mi = int.Parse(m.Groups[5].Value); s = int.Parse(m.Groups[6].Value);
+                if (h > 23 || mi > 59 || s > 59) h = mi = s = 0;
+            }
+            return new DateTime(a, me, d, h, mi, s, DateTimeKind.Local);
         }
 
         static bool Fecha(string clave, out DateTime d)
@@ -94,20 +115,34 @@ namespace ImportarIPhone
     }
 
     // La carpeta de destino y el registro de lo que ya se pasó a la PC.
-    // El registro (.importados.txt) es el mismo formato que usaba el script de PowerShell.
+    // Cada teléfono tiene su subcarpeta (Destino\<teléfono>\AAAA-MM\) con su propio registro (.importados.txt,
+    // el mismo formato que usaba el script de PowerShell). Hasta que se conecta un teléfono no hay subcarpeta
+    // y nada figura como importado.
     public class Biblioteca
     {
         readonly object candado = new object();
         HashSet<string> registro = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        public string Destino { get; private set; }
+        public string Destino { get; private set; }   // la que elige el usuario
+        public string Carpeta { get; private set; }   // la del teléfono conectado (null si todavía no hay)
 
-        string RutaRegistro { get { return Path.Combine(Destino, ".importados.txt"); } }
+        string RutaRegistro { get { return Path.Combine(Carpeta, ".importados.txt"); } }
 
         public void Abrir(string destino)
         {
             lock (candado)
             {
                 Destino = destino;
+                Carpeta = null;
+                registro = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        // Pasa a usar la subcarpeta de un teléfono
+        public void UsarTelefono(string subcarpeta)
+        {
+            lock (candado)
+            {
+                Carpeta = Path.Combine(Destino, subcarpeta);
                 registro = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 try
                 {
@@ -123,8 +158,9 @@ namespace ImportarIPhone
             string destino;
             lock (candado)
             {
+                if (Carpeta == null) return false;
                 if (registro.Contains(m.Key)) return true;
-                destino = Destino;
+                destino = Carpeta;
             }
             try
             {
@@ -153,20 +189,22 @@ namespace ImportarIPhone
 
         public string RutaEnPC(MediaItem m)
         {
-            var f = new FileInfo(Path.Combine(Destino, m.Month, m.Name));
+            if (Carpeta == null) return null;
+            var f = new FileInfo(Path.Combine(Carpeta, m.Month, m.Name));
             return f.Exists && f.Length == m.Size ? f.FullName : null;
         }
 
-        // Copia un archivo del iPhone a Destino\AAAA-MM\. Devuelve null si salió bien, o el motivo si falló.
+        // Copia un archivo del teléfono a Destino\<teléfono>\AAAA-MM\. Devuelve null si salió bien, o el motivo si falló.
         public string Copiar(MediaItem m)
         {
-            string carpetaMes = Path.Combine(Destino, m.Month);
+            if (Carpeta == null) throw new InvalidOperationException(L.T("no hay un teléfono conectado", "no phone is connected"));
+            string carpetaMes = Path.Combine(Carpeta, m.Month);
             string final = Path.Combine(carpetaMes, m.Name);
             var existente = new FileInfo(final);
             if (existente.Exists && existente.Length == m.Size) { Registrar(m); return null; }
 
             // Se copia primero a una carpeta oculta: si algo falla, no queda un archivo a medias entre tus fotos
-            var temporal = Directory.CreateDirectory(Path.Combine(Destino, ".importando"));
+            var temporal = Directory.CreateDirectory(Path.Combine(Carpeta, ".importando"));
             temporal.Attributes |= FileAttributes.Hidden;
             foreach (var f in temporal.GetFiles())
             {
@@ -230,7 +268,8 @@ namespace ImportarIPhone
         {
             try
             {
-                var t = new DirectoryInfo(Path.Combine(Destino, ".importando"));
+                if (Carpeta == null) return;
+                var t = new DirectoryInfo(Path.Combine(Carpeta, ".importando"));
                 if (!t.Exists) return;
                 foreach (var f in t.GetFiles()) { f.Attributes = FileAttributes.Normal; f.Delete(); }
                 t.Delete();

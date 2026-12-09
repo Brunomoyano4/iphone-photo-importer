@@ -15,7 +15,7 @@ namespace ImportarIPhone
     public class Lector
     {
         public Action<string> Estado;
-        public Action<string> Conectado;
+        public Action<Telefono> Conectado;
         public Action<int, int, int> Progreso;   // carpetas leídas, total, archivos encontrados
         public Action<MonthSection> MesListo;
         public Action<string> Error;
@@ -25,36 +25,45 @@ namespace ImportarIPhone
         static readonly HashSet<string> ExtFotos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".HEIC", ".HEIF", ".JPG", ".JPEG", ".PNG", ".GIF", ".DNG", ".TIF", ".TIFF", ".WEBP" };
         static readonly HashSet<string> ExtVideos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".MOV", ".MP4", ".M4V", ".AVI", ".3GP" };
+            { ".MOV", ".MP4", ".M4V", ".AVI", ".3GP", ".MKV", ".WEBM" };
 
-        public static IShellItem BuscarTelefono(out string nombre)
+        // Busca un teléfono conectado por USB: un iPhone o un Android en modo «Transferencia de archivos».
+        // En "Este equipo" aparecen como dispositivos portátiles (\\?\usb#vid_…); los discos y pendrives no.
+        // Si hay varios, se usa el iPhone primero.
+        public static IShellItem BuscarTelefono(out Telefono info)
         {
-            nombre = null;
+            info = null;
             IShellItem pc = Shell.FromParsingName(Shell.ThisPC);
+            IShellItem elegido = null;
             try
             {
                 foreach (var c in Shell.Children(pc))
                 {
                     string ruta = null;
                     try { ruta = Shell.Name(c, Shell.SIGDN_DESKTOPABSOLUTEPARSING); } catch { }
+                    bool portatil = ruta != null && ruta.IndexOf("usb#vid_", StringComparison.OrdinalIgnoreCase) >= 0;
                     // vid_05ac = fabricante Apple
-                    if (ruta != null && ruta.IndexOf("vid_05ac", StringComparison.OrdinalIgnoreCase) >= 0)
+                    bool apple = portatil && ruta.IndexOf("vid_05ac", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (portatil && (elegido == null || (apple && !info.EsApple)))
                     {
-                        nombre = Shell.Name(c, Shell.SIGDN_NORMALDISPLAY);
-                        return c;
+                        if (elegido != null) Marshal.ReleaseComObject(elegido);
+                        string nombre = Shell.Name(c, Shell.SIGDN_NORMALDISPLAY);
+                        info = new Telefono { Nombre = nombre, EsApple = apple, Id = ruta };
+                        elegido = c;
+                        continue;
                     }
                     Marshal.ReleaseComObject(c);
                 }
             }
             finally { Marshal.ReleaseComObject(pc); }
-            return null;
+            return elegido;
         }
 
         public static bool TelefonoConectado()
         {
             try
             {
-                string n;
+                Telefono n;
                 var t = BuscarTelefono(out n);
                 if (t == null) return false;
                 Marshal.ReleaseComObject(t);
@@ -68,7 +77,7 @@ namespace ImportarIPhone
         {
             try
             {
-                string n;
+                Telefono n;
                 var tel = BuscarTelefono(out n);
                 if (tel == null) return false;
                 try
@@ -85,12 +94,12 @@ namespace ImportarIPhone
         {
             try
             {
-                IShellItem raiz = null;
-                string nombre = null;
+                IShellItem raiz = null, tel = null;
+                Telefono info = null;
                 string ultimoAviso = null;
                 while (!Cancelar)
                 {
-                    var tel = BuscarTelefono(out nombre);
+                    tel = BuscarTelefono(out info);
                     string aviso;
                     // Estado() recibe un código; la ventana lo muestra en el idioma elegido
                     if (tel == null) aviso = "conectar";
@@ -98,13 +107,15 @@ namespace ImportarIPhone
                     {
                         raiz = Shell.Children(tel).FirstOrDefault(Shell.IsFolder);
                         if (raiz != null && Shell.Children(raiz).Count > 0) break;
-                        aviso = "desbloquear";
+                        aviso = info.EsApple ? "desbloquear" : "desbloquear-android";
                     }
                     if (aviso != ultimoAviso) { Estado(aviso); ultimoAviso = aviso; }
                     Thread.Sleep(2000);
                 }
                 if (Cancelar) return;
-                Conectado(nombre);
+                info.Id = Dispositivos.IdDesdeRuta(info.Id, info.Nombre);
+                Conectado(info);
+                if (!info.EsApple) { LeerAndroid(tel); return; }
 
                 var carpetas = Shell.Children(raiz).Where(Shell.IsFolder).ToList();
                 // En algunos iPhone las carpetas de fotos están dentro de DCIM
@@ -133,6 +144,72 @@ namespace ImportarIPhone
             {
                 if (!Cancelar) Error(ex.Message);
             }
+        }
+
+        // Android: las fotos están en DCIM (Camera, Screenshots…) y en Pictures, en cada almacenamiento (interno y
+        // tarjeta SD). Suelen estar todas juntas en pocas carpetas, así que se agrupan por mes según la fecha de cada una.
+        static readonly string[] CarpetasAndroid = { "DCIM", "Pictures" };
+
+        void LeerAndroid(IShellItem tel)
+        {
+            var todos = new List<MediaItem>();
+            int leidas = 0;
+            Progreso(0, 0, 0);
+            foreach (var alm in Shell.Children(tel).Where(Shell.IsFolder))
+            {
+                foreach (var c in Shell.Children(alm))
+                {
+                    if (Cancelar) return;
+                    if (Shell.IsFolder(c) && CarpetasAndroid.Contains(Shell.Name(c, 0), StringComparer.OrdinalIgnoreCase))
+                        RecolectarAndroid(c, todos, ref leidas);
+                    Marshal.ReleaseComObject(c);
+                }
+                Marshal.ReleaseComObject(alm);
+            }
+            if (Cancelar) return;
+            var meses = todos.GroupBy(m => m.Month)
+                             .OrderBy(g => g.Key == Formato.SinFecha ? 1 : 0)
+                             .ThenByDescending(g => g.Key, StringComparer.Ordinal);
+            foreach (var g in meses)
+            {
+                var sec = new MonthSection { Key = g.Key, Items = g.ToList() };
+                Cerrar(sec);
+                MesListo(sec);
+            }
+            Terminado();
+        }
+
+        void RecolectarAndroid(IShellItem carpeta, List<MediaItem> lista, ref int leidas)
+        {
+            foreach (var it in Shell.Children(carpeta))
+            {
+                if (Cancelar) { Marshal.ReleaseComObject(it); continue; }
+                string nombre = Shell.GetString(it, Shell.PKEY_FileName) ?? Shell.Name(it, 0);
+                // Lo que empieza con punto es interno: .thumbnails (miniaturas), .trashed-… (papelera), .nomedia
+                if (nombre.StartsWith(".")) { Marshal.ReleaseComObject(it); continue; }
+                if (Shell.IsFolder(it)) { RecolectarAndroid(it, lista, ref leidas); Marshal.ReleaseComObject(it); continue; }
+                string ext = Path.GetExtension(nombre).ToUpperInvariant();
+                bool foto = ExtFotos.Contains(ext), video = ExtVideos.Contains(ext);
+                if (foto || video)
+                {
+                    DateTime? fecha = Shell.GetDate(it);
+                    // La fecha del nombre (IMG_20250804_101500.jpg) es la de la foto aunque el archivo se haya
+                    // copiado o restaurado después; si no tiene, la del archivo
+                    DateTime? enNombre = Formato.FechaDeNombre(nombre);
+                    if (!fecha.HasValue && enNombre.HasValue) fecha = enNombre.Value.ToUniversalTime();
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    string mes = enNombre.HasValue ? enNombre.Value.ToString("yyyy-MM", inv)
+                               : fecha.HasValue ? fecha.Value.ToLocalTime().ToString("yyyy-MM", inv) : Formato.SinFecha;
+                    lista.Add(new MediaItem
+                    {
+                        Name = nombre, Ext = ext, Size = Shell.GetSize(it), DateUtc = fecha,
+                        Idl = Shell.ToIdList(it), Month = mes, IsVideo = video
+                    });
+                }
+                Marshal.ReleaseComObject(it);
+            }
+            leidas++;
+            Progreso(leidas, 0, lista.Count);
         }
 
         int Recolectar(IShellItem carpeta, string mes, List<MediaItem> lista)
@@ -282,7 +359,9 @@ namespace ImportarIPhone
                         }
                     }
 
-                    if (b == null) { if (++fallosSeguidos == 6) Avisar(true); }
+                    // Varias miniaturas seguidas que fallan suele ser que el teléfono se bloqueó; pero algunos archivos
+                    // (videos en Android, por ejemplo) no tienen miniatura: se confirma antes de avisar
+                    if (b == null) { if (++fallosSeguidos % 6 == 0 && !Lector.TelefonoDesbloqueado()) Avisar(true); }
                     else { if (fallosSeguidos >= 6) Avisar(false); fallosSeguidos = 0; }
 
                     if (!mostrar) { if (b != null) b.Dispose(); continue; }
